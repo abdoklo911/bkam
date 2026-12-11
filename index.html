@@ -199,7 +199,7 @@ function render(){
   $("p22").textContent=nf(Math.round(perGram(22)));
   $("p18").textContent=nf(Math.round(perGram(18)));
   $("ppound").textContent=nf(Math.round(perGram(21)*8));
-  $("poz").innerHTML="$"+nf(S.oz,2)+" <small>دولار</small>";
+  $("poz").innerHTML=nf(S.oz,2)+" <small>دولار</small>";
   $("pozegp").innerHTML=nf(Math.round(S.oz*S.egp))+" <small>جنيه</small>";
   if(S.fxd) $("src-hero").textContent="الذهب: gold-api.com · الدولار: NBU "+S.fxd;
   setPill(); calc();
