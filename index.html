@@ -166,14 +166,17 @@ input:focus{outline:2px solid rgba(184,134,11,.35);outline-offset:1px;border-col
 "use strict";
 var $=function(i){return document.getElementById(i)};
 var S={oz:null,ozt:null,egp:null,fxd:null,k:21,fx:null};
+var cairo="Africa/Cairo";
+function cairoDate(){var a=new Intl.DateTimeFormat("en-GB",{timeZone:cairo,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),v={};a.forEach(function(x){v[x.type]=x.value});return v.year+v.month+v.day}
+function rateDate(x){if(!x)return "";var m=String(x).match(/^(\d{2})\.(\d{2})\.(\d{4})$/);return m?m[3]+m[2]+m[1]:String(x).replace(/-/g,"")}
 var nf=function(x,d){try{return Number(x).toLocaleString("ar-EG",{minimumFractionDigits:d||0,maximumFractionDigits:d||0})}catch(e){return String(Math.round(x))}};
 var days=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-try{var d=new Date();$("day").textContent=days[d.getDay()]+" "+d.toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric"})}catch(e){}
+try{var d=new Date();$("day").textContent=d.toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:cairo})}catch(e){}
 
 function perGram(k){ return S.oz/31.1035*S.egp*(k/24); }
 
 function calc(){
-  if(S.oz==null||S.egp==null) return;
+  if(S.oz==null||S.egp==null){$("total").textContent="غير متاح";$("totald").textContent="سعر الصرف غير متاح";return;}
   var p=perGram(S.k);
   var w=parseFloat($("w").value)||0;
   var m=parseFloat($("m").value)||0;
@@ -184,16 +187,16 @@ function calc(){
 
 function setPill(){
   var p=$("pill");
-  if(S.oz==null||S.egp==null){ p.textContent="تعذر التحميل"; p.className="pill old"; return; }
+  if(S.ozt==null){ p.textContent="تعذر تحديث الذهب"; p.className="pill old"; return; }
   var t=S.ozt?new Date(S.ozt):new Date();
   var mins=Math.round((Date.now()-t.getTime())/60000);
   var old=mins>10;
-  p.textContent=(old?"متأخر · ":"مباشر · ")+"آخر تحديث "+t.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"});
+  p.textContent=(old?"تحديث الذهب متأخر · ":"تحديث الذهب · ")+t.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit",timeZone:cairo})+" بتوقيت القاهرة";
   p.className="pill"+(old?" old":"");
 }
 
 function render(){
-  if(S.oz==null||S.egp==null) return;
+  if(S.oz==null||S.egp==null){["p21","p24","p22","p18","ppound","pozegp"].forEach(function(id){$(id).textContent="غير متاح"});if(S.oz!=null)$("poz").innerHTML=nf(S.oz,2)+" <small>دولار</small>";setPill();calc();return;}
   $("p21").textContent=nf(Math.round(perGram(21)));
   $("p24").textContent=nf(Math.round(perGram(24)));
   $("p22").textContent=nf(Math.round(perGram(22)));
@@ -212,22 +215,24 @@ function gold(){
 }
 
 function fx(){
-  return fetch("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(a){
-    var m={};a.forEach(function(x){m[x.cc]=x});
-    if(!m.USD||!m.EGP) throw new Error("no rates");
+  var requested=cairoDate();
+  S.egp=null; S.fxd=null; render();
+  return fetch("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?date="+requested+"&json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("exchange HTTP "+r.status);return r.json()}).then(function(a){
+    var m={};a.forEach(function(x){if(x.cc)m[x.cc]=x});
+    if(!m.USD||!m.EGP||rateDate(m.USD.exchangedate)!==requested||rateDate(m.EGP.exchangedate)!==requested) throw new Error("rate date mismatch or missing required row");
     var e=m.EGP.rate;
     S.egp=m.USD.rate/e; S.fxd=m.USD.exchangedate;
     var L=[["USD","دولار أمريكي"],["EUR","يورو"],["GBP","جنيه إسترليني"],["SAR","ريال سعودي"],["AED","درهم إماراتي"],["KWD","دينار كويتي"]];
     var h="";
     L.forEach(function(c){
-      if(!m[c[0]]) return;
+      if(!m[c[0]]||rateDate(m[c[0]].exchangedate)!==requested) return;
       h+='<div class="row"><span class="k">'+c[1]+'</span><span class="v">'+nf(m[c[0]].rate/e,2)+' <small>جنيه</small></span></div>';
     });
     if(h) $("fx").innerHTML=h;
-    $("fxd").textContent="المصدر: بيانات NBU المفتوحة · سعر مرجعي حسب تاريخ "+S.fxd+" (مش سعر البنك أو السوق)";
+    $("fxd").textContent="تاريخ سعر الصرف: "+S.fxd+" · المصدر: بيانات NBU المفتوحة · سعر مرجعي (مش سعر البنك أو السوق)";
     render();
   }).catch(function(){
-    $("fxd").textContent="تعذر تحميل أسعار العملات. جرّب زر «تحديث الآن».";
+    S.egp=null;S.fxd=null;$("fx").innerHTML="<div class=\"row\"><span class=\"k\">سعر الصرف غير متاح</span><span class=\"v\">—</span></div>";$("fxd").textContent="سعر الصرف غير متاح للتاريخ المطلوب. لم تُحسب أسعار الجنيه.";render();
   });
 }
 
