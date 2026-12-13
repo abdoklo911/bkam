@@ -166,6 +166,8 @@ input:focus{outline:2px solid rgba(184,134,11,.35);outline-offset:1px;border-col
 "use strict";
 var $=function(i){return document.getElementById(i)};
 var S={oz:null,ozt:null,egp:null,fxd:null,k:21,fx:null};
+var LS={get:function(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+var off=function(){try{return navigator.onLine===false}catch(e){return false}};
 var cairo="Africa/Cairo";
 function cairoDate(){var a=new Intl.DateTimeFormat("en-GB",{timeZone:cairo,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),v={};a.forEach(function(x){v[x.type]=x.value});return v.year+v.month+v.day}
 function rateDate(x){if(!x)return "";var m=String(x).match(/^(\d{2})\.(\d{2})\.(\d{4})$/);return m?m[3]+m[2]+m[1]:String(x).replace(/-/g,"")}
@@ -190,8 +192,9 @@ function setPill(){
   if(S.ozt==null){ p.textContent="تعذر تحديث الذهب"; p.className="pill old"; return; }
   var t=S.ozt?new Date(S.ozt):new Date();
   var mins=Math.round((Date.now()-t.getTime())/60000);
-  var old=mins>10;
-  p.textContent=(old?"تحديث الذهب متأخر · ":"تحديث الذهب · ")+t.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit",timeZone:cairo})+" بتوقيت القاهرة";
+  var o=off();
+  var old=mins>10||o;
+  p.textContent=(o?"مفيش نت · آخر تحديث محفوظ · ":(old?"تحديث الذهب متأخر · ":"تحديث الذهب · "))+t.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit",timeZone:cairo})+" بتوقيت القاهرة";
   p.className="pill"+(old?" old":"");
 }
 
@@ -210,13 +213,12 @@ function render(){
 
 function gold(){
   return fetch("https://api.gold-api.com/price/XAU",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    if(j&&j.price){S.oz=j.price;S.ozt=j.updatedAt;render()}
+    if(j&&j.price){S.oz=j.price;S.ozt=j.updatedAt;LS.set("bkam.gold",{price:S.oz,updatedAt:S.ozt});render()}
   }).catch(function(){ setPill(); });
 }
 
 function fx(){
   var requested=cairoDate();
-  S.egp=null; S.fxd=null; render();
   return fetch("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?date="+requested+"&json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("exchange HTTP "+r.status);return r.json()}).then(function(a){
     var m={};a.forEach(function(x){if(x.cc)m[x.cc]=x});
     if(!m.USD||!m.EGP||rateDate(m.USD.exchangedate)!==requested||rateDate(m.EGP.exchangedate)!==requested) throw new Error("rate date mismatch or missing required row");
@@ -230,9 +232,16 @@ function fx(){
     });
     if(h) $("fx").innerHTML=h;
     $("fxd").textContent="تاريخ سعر الصرف: "+S.fxd+" · المصدر: بيانات NBU المفتوحة · سعر مرجعي (مش سعر البنك أو السوق)";
+    LS.set("bkam.fx",{egp:S.egp,fxd:S.fxd,html:$("fx").innerHTML,text:$("fxd").textContent,day:requested});
     render();
   }).catch(function(){
-    S.egp=null;S.fxd=null;$("fx").innerHTML="<div class=\"row\"><span class=\"k\">سعر الصرف غير متاح</span><span class=\"v\">—</span></div>";$("fxd").textContent="سعر الصرف غير متاح للتاريخ المطلوب. لم تُحسب أسعار الجنيه.";render();
+    if(S.egp==null){
+      $("fx").innerHTML="<div class=\"row\"><span class=\"k\">سعر الصرف غير متاح</span><span class=\"v\">—</span></div>";
+      $("fxd").textContent="سعر الصرف غير متاح للتاريخ المطلوب. لم تُحسب أسعار الجنيه.";
+    } else {
+      $("fxd").textContent="مفيش اتصال دلوقتي · الأسعار المعروضة من آخر سعر صرف محفوظ بتاريخ "+S.fxd+" · المصدر: بيانات NBU المفتوحة";
+    }
+    render();
   });
 }
 
@@ -249,6 +258,14 @@ $("refresh").addEventListener("click",function(){
   Promise.all([gold(),fx()]).then(function(){ b.disabled=false; b.textContent="تحديث الآن"; });
 });
 document.addEventListener("visibilitychange",function(){ if(!document.hidden) gold(); });
+function hydrate(){
+  var g=LS.get("bkam.gold"); if(g&&g.price){S.oz=g.price;S.ozt=g.updatedAt;}
+  var f=LS.get("bkam.fx"); if(f&&f.egp){S.egp=f.egp;S.fxd=f.fxd;if(f.html)$("fx").innerHTML=f.html;if(f.text)$("fxd").textContent=f.text;}
+  render();
+}
+hydrate();
+window.addEventListener("online",function(){ gold(); fx(); });
+window.addEventListener("offline",function(){ setPill(); });
 gold(); fx();
 setInterval(gold,60000);
 setInterval(fx,3600000);
