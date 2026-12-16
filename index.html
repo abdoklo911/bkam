@@ -277,5 +277,28 @@ $("install").addEventListener("click",function(){ if(!dp) return; dp.prompt(); d
 if("serviceWorker" in navigator){ window.addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
 })();
 </script>
+
+<!-- bkam 2026-12-16: Monetag In-Page Push (zone 12471496) + dock to the bottom-right corner so the ad never covers the 21k gram price (added by Instinct) -->
+<script>(function(s){s.dataset.zone='12471496',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
+<script>//<![CDATA[
+(function(){
+  function fix(){
+    var frames=document.getElementsByTagName('iframe');
+    for(var i=0;i<frames.length;i++){
+      var f=frames[i];
+      if(getComputedStyle(f).position==='fixed'){
+        f.style.setProperty('top','auto','important');
+        f.style.setProperty('bottom','12px','important');
+        f.style.setProperty('right','12px','important');
+        f.style.setProperty('left','auto','important');
+      }
+    }
+  }
+  window.addEventListener('load',fix);
+  document.addEventListener('DOMContentLoaded',fix);
+  var n=0,t=setInterval(function(){fix(); if(++n>60) clearInterval(t);},500);
+  try{ new MutationObserver(fix).observe(document.documentElement,{childList:true,subtree:true}); }catch(e){}
+})();
+//]]></script>
 </body>
 </html>
